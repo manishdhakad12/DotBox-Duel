@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dots and Boxes Game</title>
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #f0f0f0;
+            font-family: Arial, sans-serif;
+        }
+        #controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        input, button {
+            margin: 5px;
+            padding: 8px;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #999;
+            outline: none;
+        }
+        button {
+            background: #007BFF;
+            color: white;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #board {
+            display: grid;
+            gap: 10px;
+            transition: all 0.5s ease;
+        }
+        .dot {
+            width: 20px;
+            height: 20px;
+            background: black;
+            border-radius: 50%;
+        }
+        .connector {
+            background: transparent;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.3s;
+        }
+        .connector:hover {
+            background: #ccc;
+            transform: scale(1.1);
+        }
+        .horizontal {
+            width: 50px;
+            height: 10px;
+            border-radius: 5px;
+        }
+        .vertical {
+            width: 10px;
+            height: 50px;
+            border-radius: 5px;
+        }
+        .connected-horizontal {
+            background: black;
+            animation: growWidth 0.5s forwards;
+        }
+        .connected-vertical {
+            background: black;
+            animation: growHeight 0.5s forwards;
+        }
+        @keyframes growWidth {
+            from { width: 0; }
+            to { width: 50px; }
+        }
+        @keyframes growHeight {
+            from { height: 0; }
+            to { height: 50px; }
+        }
+        .box {
+            width: 50px;
+            height: 50px;
+            background: transparent;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 24px;
+            color: white;
+            border-radius: 5px;
+        }
+        .player1 {
+            background-color: red;
+        }
+        .player2 {
+            background-color: blue;
+        }
+        #scoreboard {
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+        }
+        #confetti-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="confetti-canvas"></canvas>
+
+<div id="controls">
+    <h2>Dots and Boxes</h2>
+    <label>Rows (n):</label>
+    <input type="number" id="rows" min="2" placeholder="n">
+    <label>Columns (m):</label>
+    <input type="number" id="cols" min="2" placeholder="m">
+    <br>
+    <button onclick="generateBoard()">Generate Board</button>
+    <button onclick="restartGame()">Restart Game</button>
+</div>
+
+<div id="board"></div>
+
+<div id="scoreboard"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+
+<script>
+let currentPlayer = 1;
+let player1Score = 0;
+let player2Score = 0;
+let boardState = [];
+
+function generateBoard() {
+    console.log("hello");
+    
+    const n = parseInt(document.getElementById('rows').value);
+    const m = parseInt(document.getElementById('cols').value);
+    const board = document.getElementById('board');
+    board.innerHTML = ''; // Clear previous board
+    boardState = [];
+    player1Score = 0;
+    player2Score = 0;
+    currentPlayer = 1;
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+
+    if (isNaN(n) || isNaN(m) || n <= 1 || m <= 1) {
+        board.textContent = "Please enter valid numbers >= 2.";
+        return;
+    }
+
+    board.style.gridTemplateRows = `repeat(${n * 2 - 1}, auto)`;
+    board.style.gridTemplateColumns = `repeat(${m * 2 - 1}, auto)`;
+
+    // Initialize board state
+    for (let i = 0; i < n * 2 - 1; i++) {
+        boardState[i] = [];
+        for (let j = 0; j < m * 2 - 1; j++) {
+            boardState[i][j] = null;
+        }
+    }
+
+    for (let i = 0; i < n * 2 - 1; i++) {
+        for (let j = 0; j < m * 2 - 1; j++) {
+            if (i % 2 === 0 && j % 2 === 0) {
+                const dot = document.createElement('div');
+                dot.classList.add('dot');
+                board.appendChild(dot);
+            } else if (i % 2 === 0 || j % 2 === 0) {
+                const connector = document.createElement('div');
+                connector.classList.add('connector');
+
+                if (i % 2 === 0) {
+                    connector.classList.add('horizontal');
+                } else if (j % 2 === 0) {
+                    connector.classList.add('vertical');
+                }
+
+                connector.addEventListener('click', () => handleConnectorClick(i, j, connector));
+                board.appendChild(connector);
+            } else {
+                const box = document.createElement('div');
+                box.classList.add('box');
+                board.appendChild(box);
+            }
+        }
+    }
+
+    updateScoreboard();
+}
+
+function handleConnectorClick(i, j, connector) {
+    if (boardState[i][j]) return; // Already clicked
+
+    boardState[i][j] = currentPlayer;
+    
+    if (i % 2 === 0) {
+        connector.classList.add('connected-horizontal');
+    } else if (j % 2 === 0) {
+        connector.classList.add('connected-vertical');
+    }
+
+    let completedAnyBox = false;
+
+    const dirs = [
+        {di: -1, dj: 0},
+        {di: 1, dj: 0},
+        {di: 0, dj: -1},
+        {di: 0, dj: 1}
+    ];
+
+    for (let dir of dirs) {
+        let ni = i + dir.di;
+        let nj = j + dir.dj;
+
+        if (ni > 0 && nj > 0 && ni < boardState.length - 1 && nj < boardState[0].length - 1) {
+            if (isBoxCompleted(ni, nj)) {
+                claimBox(ni, nj);
+                completedAnyBox = true;
+            }
+        }
+    }
+
+    if (!completedAnyBox) {
+        currentPlayer = currentPlayer === 1 ? 2 : 1;
+    }
+
+    updateScoreboard();
+    checkGameEnd();
+}
+
+function isBoxCompleted(i, j) {
+    return boardState[i-1][j] && boardState[i+1][j] && boardState[i][j-1] && boardState[i][j+1];
+}
+
+function claimBox(i, j) {
+    const board = document.getElementById('board');
+    const index = i * (parseInt(document.getElementById('cols').value) * 2 - 1) + j;
+    const box = board.children[index];
+    box.classList.add(currentPlayer === 1 ? 'player1' : 'player2');
+    box.textContent = currentPlayer;
+    
+    if (currentPlayer === 1) {
+        player1Score++;
+    } else {
+        player2Score++;
+    }
+}
+
+function updateScoreboard() {
+    document.getElementById('scoreboard').innerHTML = `
+        🔴 Player 1: ${player1Score} &nbsp;&nbsp; 🔵 Player 2: ${player2Score} <br><br>
+        Current Turn: <span style="color:${currentPlayer === 1 ? 'red' : 'blue'}">Player ${currentPlayer}</span>
+    `;
+}
+
+function checkGameEnd() {
+    const n = parseInt(document.getElementById('rows').value);
+    const m = parseInt(document.getElementById('cols').value);
+    const totalBoxes = (n - 1) * (m - 1);
+
+    if (player1Score + player2Score === totalBoxes) {
+        let winnerText = "";
+        if (player1Score > player2Score) {
+            winnerText = "🏆 Player 1 Wins!";
+            shootConfetti("red");
+        } else if (player2Score > player1Score) {
+            winnerText = "🏆 Player 2 Wins!";
+            shootConfetti("blue");
+        } else {
+            winnerText = "🤝 It's a Draw!";
+            shootConfetti("purple");
+        }
+        document.getElementById('scoreboard').innerHTML += `<br><br><strong>${winnerText}</strong>`;
+    }
+}
+
+function restartGame() {
+    document.getElementById('rows').value = "";
+    document.getElementById('cols').value = "";
+    document.getElementById('board').innerHTML = "";
+    document.getElementById('scoreboard').innerHTML = "";
+}
+
+function shootConfetti(color) {
+    confetti({
+        particleCount: 200,
+        spread: 100,
+        origin: { y: 0.6 },
+        colors: [color],
+    });
+}
+
+const confettiCanvas = document.getElementById('confetti-canvas');
+confettiCanvas.width = window.innerWidth;
+confettiCanvas.height = window.innerHeight;
+</script>
+
+
+</body>
+</html>
+
